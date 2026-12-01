@@ -46,6 +46,10 @@ main{grid-area:main;display:flex;flex-direction:column;min-width:0;min-height:0}
 #readout{display:flex;flex-wrap:wrap;gap:2px 16px;padding:7px 14px;font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px;border-bottom:1px solid var(--line)}
 #readout b{color:var(--ink)}
 #stage{position:relative;flex:1;min-height:0;background:var(--stage);overflow:hidden;touch-action:none}
+#stage.white{background:#fff}
+#stage.white #empty{color:#171a20}
+#stage.white #empty p{color:#5d6472}
+#hint,#zoom{color:var(--ink)}
 #stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 #stage.checker{background:conic-gradient(var(--check-b) 25%,var(--check-a) 0 50%,var(--check-b) 0 75%,var(--check-a) 0) 0 0/18px 18px}
 #empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:24px}
@@ -142,7 +146,7 @@ hr{border:0;border-top:1px solid var(--line);width:100%;margin:2px 0}
 <main>
   <div id="stripTop" class="strip" aria-label="Open photos"></div>
   <div id="readout" aria-live="polite"></div>
-  <div id="stage" class="checker">
+  <div id="stage" class="white">
     <canvas id="gl"></canvas>
     <canvas id="ov" aria-label="Photo editing area"></canvas>
     <div id="empty" hidden><h2>Drop photos or PSD files anywhere</h2><p>You can also paste an image.</p><button class="primary" id="upload2">Upload photos</button></div>
@@ -242,7 +246,7 @@ hr{border:0;border-top:1px solid var(--line);width:100%;margin:2px 0}
     <div class="row fill"><button data-mode="wand">Click area</button><button data-mode="erase">Erase</button><button data-mode="restore">Restore</button></div>
     <label class="sl">Brush size <output></output><input id="brush" type="range" min="4" max="200" value="36"></label>
     <h3>Check edges against</h3>
-    <div class="row fill"><button data-back="checker" aria-pressed="true">Checks</button><button data-back="#000">Black</button><button data-back="#00b140">Green</button></div>
+    <div class="row fill"><button data-back="white" aria-pressed="true">White</button><button data-back="checker" aria-pressed="false">Checks</button><button data-back="#000">Black</button><button data-back="#00b140">Green</button></div>
   </section>
 
   <div id="gallery" class="strip grid" aria-label="Open photos, side panel"></div>
@@ -254,6 +258,10 @@ hr{border:0;border-top:1px solid var(--line);width:100%;margin:2px 0}
   <div class="row fill" role="group" aria-label="Export as"><button data-ex="image" aria-pressed="true">Image</button><button data-ex="one" aria-pressed="false">Single PDF</button><button data-ex="sheet" aria-pressed="false">PDF sheet</button></div>
   <div id="sheetOpts" class="pane" hidden>
     <div class="row" style="flex-wrap:nowrap"><span id="sheetWLabel">Copy width</span> <input id="sheetW" type="number" min="0.25" step="any" inputmode="decimal" aria-labelledby="sheetWLabel" style="width:84px"><select id="sheetUnit" aria-label="Unit"><option value="in">in</option><option value="cm">cm</option></select></div>
+    <div id="padOpts" class="size" hidden>
+      <label>Around each copy (%)<input id="eachPad" type="number" min="0" max="50" step="0.5" inputmode="decimal" value="8.5" autocomplete="off"></label>
+      <label>Page margin (in)<input id="pageMargin" type="number" min="0" max="3" step="0.05" inputmode="decimal" value="0.3" autocomplete="off"></label>
+    </div>
     <p id="sheetInfo" aria-live="polite"></p>
     <canvas id="sheetView" width="255" height="330" aria-label="Sheet layout preview"></canvas>
     <p id="sheetNote"></p>
@@ -971,7 +979,7 @@ function setCutMode(m){cutMode=m;syncCutUI();setHint();draw()}
 /* nothing is active until chosen; pressing the active button again turns it off */
 $$('[data-mode]').forEach(b=>b.onclick=()=>setCutMode(cutMode===b.dataset.mode?null:b.dataset.mode));
 $$('[data-back]').forEach(b=>b.onclick=()=>{
-  const v=b.dataset.back;stage.classList.toggle('checker',v==='checker');stage.style.background=v==='checker'?'':v;
+  const v=b.dataset.back,named=v==='checker'||v==='white';stage.classList.toggle('checker',v==='checker');stage.classList.toggle('white',v==='white');stage.style.background=named?'':v;
   $$('[data-back]').forEach(o=>o.setAttribute('aria-pressed',o===b))});
 function sourcePoint(p){
   const t=toUV(cur.quad,toWorld(p));
@@ -1150,7 +1158,14 @@ $('#pad').onchange=()=>{const on=$('#pad').checked,t=$('#trim');
 $('#trim').onchange=outSize;
 $('#cutline').onchange=()=>$('#cutcolorRow').hidden=!$('#cutline').checked;
 /* ---------- US Letter sheet of copies ---------- */
-const SHEET={w:8.5,h:11,margin:.5,pad:.05};
+const SHEET={w:8.5,h:11,margin:.3,pad:.085};
+/* The sheet uses the two padding boxes. A single copy keeps a half-inch margin and no padding. */
+function readPadding(){
+  const read=(id,fallback,max)=>{const t=$(id).value,v=+t;return t===''||!(v>=0)?fallback:Math.min(max,v)};
+  const one=exportMode==='one';
+  SHEET.margin=one?.5:read('#pageMargin',.3,3);
+  SHEET.pad=one?0:read('#eachPad',8.5,50)/100;
+}
 let exportMode='image';
 /* Most copies of a w × h inch item, each with its padding. Tries both orientations,
    including a block one way with the leftover strip filled the other way. */
@@ -1177,13 +1192,14 @@ function placeOne(w,h){
   return[{x:(SHEET.w-fw)/2,y:(SHEET.h-fh)/2,w:fw,h:fh,turned}];
 }
 function sheetPlan(){
+  readPadding();
   const unit=$('#sheetUnit').value,typed=+$('#sheetW').value,one=exportMode==='one';
   if(!(typed>0))return{error:one?'Enter how wide it should be.':'Enter how wide each copy should be.'};
   const item=itemBounds(),w=unit==='cm'?typed/2.54:typed,h=w*item.h/item.w;
   if(w<.25-1e-9||h<.25-1e-9)return{error:'That is too small. Each side needs to be at least 0.25 in (0.64 cm).'};
   const places=one?placeOne(w,h):packSheet(w,h);
   if(!places.length){
-    const W=SHEET.w-2*SHEET.margin,H=SHEET.h-2*SHEET.margin,k=item.h/item.w,grow=one?1:1+2*SHEET.pad;
+    const W=SHEET.w-2*SHEET.margin,H=SHEET.h-2*SHEET.margin,k=item.h/item.w,grow=1+2*SHEET.pad;
     const max=Math.max(Math.min(W,H/k),Math.min(H,W/k))/grow*(unit==='cm'?2.54:1);
     return{error:`Too big for a Letter page. The widest that fits is ${Math.floor(max*100)/100} ${unit}.`};
   }
@@ -1208,18 +1224,24 @@ function sheetPreview(){
   x.clearRect(0,0,v.width,v.height);x.setLineDash([4,4]);x.strokeStyle='#999';
   x.strokeRect(SHEET.margin*k,SHEET.margin*k,v.width-2*SHEET.margin*k,v.height-2*SHEET.margin*k);x.setLineDash([]);
   x.fillStyle='#c4005f';
-  for(const i of plan.places||[])x.fillRect(i.x*k,i.y*k,i.w*k,i.h*k);
+  x.strokeStyle='#fff';x.lineWidth=1.5;
+  for(const i of plan.places||[]){x.fillRect(i.x*k,i.y*k,i.w*k,i.h*k);x.strokeRect(i.x*k,i.y*k,i.w*k,i.h*k)}
   $('#save').disabled=!!plan.error;
 }
 function setExportMode(mode){
   exportMode=mode;const pdf=mode!=='image',one=mode==='one';
   $$('[data-ex]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.ex===mode));
-  $('#sheetOpts').hidden=!pdf;$('#imageOpts').hidden=pdf;
+  $('#sheetOpts').hidden=!pdf;$('#padOpts').hidden=mode!=='sheet';$('#imageOpts').hidden=pdf;
   $('#sheetWLabel').textContent=one?'Width':'Copy width';
-  $('#sheetNote').textContent=(one?'Saves one copy, centred on a US Letter page.':'Fills a US Letter page with as many copies as fit, with 5% padding around each.')+' The height follows the shape. Print at 100% (“Actual size”).';
+  $('#sheetNote').textContent=(one?'Saves one copy, centred on a US Letter page.':'Fills a US Letter page with as many copies as fit. Many printers cannot print closer than about 0.25 in to the paper edge.')+' The height follows the shape. Print at 100% (“Actual size”).';
   $('#save').textContent=pdf?'Save PDF':'Save image';$('#save').disabled=false;outSize();
 }
 $$('[data-ex]').forEach(x=>x.onclick=()=>setExportMode(x.dataset.ex));
+for(const id of ['#eachPad','#pageMargin']){
+  $(id).addEventListener('input',()=>{if(cur)sheetPreview()});
+  /* show the value actually used once the box is left */
+  $(id).addEventListener('change',()=>{const each=id==='#eachPad',t=$(id).value,v=+t;$(id).value=t===''||!(v>=0)?(each?8.5:.3):Math.min(each?50:3,v);if(cur)sheetPreview()});
+}
 for(const id of ['#sheetW','#sheetUnit'])$(id).addEventListener('input',()=>{if(!cur)return;cur.sheetW=$('#sheetW').value;cur.sheetUnit=$('#sheetUnit').value;sheetPreview()});
 
 /* a one-page PDF: the picture is stored once and placed once per copy */
