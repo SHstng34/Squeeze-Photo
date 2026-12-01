@@ -1233,7 +1233,7 @@ function setExportMode(mode){
   $$('[data-ex]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.ex===mode));
   $('#sheetOpts').hidden=!pdf;$('#padOpts').hidden=mode!=='sheet';$('#imageOpts').hidden=pdf;
   $('#sheetWLabel').textContent=one?'Width':'Copy width';
-  $('#sheetNote').textContent=(one?'Saves one copy, centred on a US Letter page.':'Fills a US Letter page with as many copies as fit. Many printers cannot print closer than about 0.25 in to the paper edge.')+' The height follows the shape. Print at 100% (“Actual size”).';
+  $('#sheetNote').textContent=one?'Saves one copy, centred on a US Letter page. The height follows the shape. Print at 100% (“Actual size”).':'Fill a US Letter Page';
   $('#save').textContent=pdf?'Save PDF':'Save image';$('#save').disabled=false;outSize();
 }
 $$('[data-ex]').forEach(x=>x.onclick=()=>setExportMode(x.dataset.ex));
