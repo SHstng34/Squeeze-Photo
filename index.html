@@ -64,10 +64,14 @@ main{grid-area:main;display:flex;flex-direction:column;min-width:0;min-height:0}
 .strip.grid .thumb>button:first-child{display:block;padding:4px}
 .strip.grid .thumb canvas{display:block;width:100%;height:100%;max-height:none;object-fit:contain}
 .thumb{position:relative;flex:none}
-.thumb>button:first-child{width:60px;height:48px;padding:2px;display:grid;place-items:center}
+.thumb>button:first-child{width:60px;height:48px;padding:2px;display:grid;place-items:center;background:#fff}
 .thumb canvas{max-width:100%;max-height:100%}
 .thumb>button[aria-current="true"]{border:2px solid var(--accent)}
 .thumb .x{position:absolute;top:-6px;right:-6px;width:20px;height:20px;padding:0;border-radius:50%;line-height:1;font-size:13px}
+.thumb .dup{position:absolute;right:-6px;bottom:-6px;width:20px;height:20px;padding:0;border-radius:50%;display:grid;place-items:center}
+.thumb .dup svg{width:11px;height:11px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
+.strip.grid .thumb .dup,.strip.grid .thumb .x{width:28px;height:28px}
+.strip.grid .thumb .dup svg{width:15px;height:15px}
 .addmore{width:60px;height:48px;border-style:dashed;font-size:20px;flex:none}
 aside{grid-area:props;background:var(--panel);border-left:1px solid var(--line);overflow:auto;padding:14px 16px;min-height:0}
 .pane{display:flex;flex-direction:column;gap:12px}
@@ -585,17 +589,65 @@ async function travel(dir){
 function updateButtons(){
   $('#undo').disabled=!cur||cur.hi<=0;$('#redo').disabled=!cur||cur.hi>=cur.hist.length-1;$('#exportBtn').disabled=$('#printBtn').disabled=!cur;
 }
+/* How a photo looks right now: cutout, stretch, rotation, skew and perspective. A small stand-in
+   for the pixels is kept so large photos stay quick. */
+function lookOf(d){
+  if(!d.mini||d.mini.of!==d.proc){
+    const k=Math.min(1,640/Math.max(d.proc.width,d.proc.height)),c=canvas(d.proc.width*k,d.proc.height*k),x=ctx2d(c);
+    x.imageSmoothingQuality='high';x.drawImage(d.proc,0,0,c.width,c.height);d.mini={of:d.proc,c};d.look=null;
+  }
+  const key=JSON.stringify(d.quad);
+  if(!d.look||d.look.key!==key){
+    const b=bounds(d.quad);
+    d.look={key,c:renderRegion({proc:d.mini.c,quad:d.quad},b.x,b.y,b.w,b.h,Math.min(320/b.w,240/b.h))};
+  }
+  return d.look.c;
+}
+function drawThumb(d,big){
+  let from=d.proc;
+  try{from=lookOf(d)}catch(e){console.error(e)}
+  const k=Math.min((big?320:54)/from.width,(big?240:42)/from.height),t=canvas(from.width*k,from.height*k),x=t.getContext('2d');
+  x.imageSmoothingQuality='high';x.drawImage(from,0,0,t.width,t.height);return t;
+}
+/* after an edit, redraw just this photo's thumbnails, once things pause for a moment */
+let thumbTimer=0;
+function refreshThumbs(){
+  clearTimeout(thumbTimer);
+  thumbTimer=setTimeout(()=>{
+    if(!cur)return;
+    for(const s of $$('.strip')){const old=s.querySelector(`[data-id="${cur.id}"] canvas`);if(old)old.replaceWith(drawThumb(cur,s.classList.contains('grid')))}
+  },120);
+}
+/* An independent copy, with its own edits and undo history, placed right after the original */
+async function duplicate(d){
+  await cutQueue;
+  if(!docs.includes(d))return;
+  try{
+    const dot=d.name.lastIndexOf('.'),ext=dot>0?d.name.slice(dot):'',stem=(dot>0?d.name.slice(0,dot):d.name).replace(/ copy( \d+)?$/,'');
+    let name=`${stem} copy${ext}`;for(let n=2;docs.some(o=>o.name===name);n++)name=`${stem} copy ${n}${ext}`;
+    /* hand brushing paints straight onto proc, so the copy needs its own; src is never painted on */
+    let proc=d.proc;
+    if(proc!==d.src){proc=canvas(d.proc.width,d.proc.height);ctx2d(proc).drawImage(d.proc,0,0)}
+    const copy={...d,id:nextId++,name,proc,quad:copyQ(d.quad),cut:cloneCut(d.cut),hist:d.hist.slice(),hull:null,mini:null,look:null,
+      offset:d.offset&&{...d.offset},printSize:d.printSize&&{...d.printSize}};
+    docs.splice(docs.indexOf(d)+1,0,copy);select(copy);
+    toast('Duplicated. You are now editing the copy.');
+  }catch(e){toast('Could not duplicate: '+e.message,7000)}
+}
 function strip(){
   for(const s of $$('.strip')){
     s.textContent='';s.hidden=!docs.length;
     for(const d of docs){
-      const w=document.createElement('div');w.className='thumb';
+      const w=document.createElement('div');w.className='thumb';w.dataset.id=d.id;
       const b=document.createElement('button');b.title=d.name;b.setAttribute('aria-label','Edit '+d.name);b.setAttribute('aria-current',d===cur);
-      const big=s.classList.contains('grid'),k=Math.min((big?320:54)/d.proc.width,(big?240:42)/d.proc.height),t=canvas(d.proc.width*k,d.proc.height*k);t.getContext('2d').drawImage(d.proc,0,0,t.width,t.height);
+      const t=drawThumb(d,s.classList.contains('grid'));
       b.append(t);b.onclick=()=>select(d);
       const x=document.createElement('button');x.className='x';x.textContent='×';x.setAttribute('aria-label','Remove '+d.name);
       x.onclick=()=>{const i=docs.indexOf(d);docs.splice(i,1);if(d===cur)select(docs[Math.min(i,docs.length-1)]||null);else strip()};
-      w.append(b,x);s.append(w);
+      const c=document.createElement('button');c.className='dup';c.title='Duplicate';c.setAttribute('aria-label','Duplicate '+d.name);
+      c.innerHTML='<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 5.5h8v8h-8zM2.5 10.5v-8h8"/></svg>';
+      c.onclick=()=>duplicate(d);
+      w.append(b,x,c);s.append(w);
     }
     const a=document.createElement('button');a.className='addmore';a.textContent='+';a.title='Add photos';a.setAttribute('aria-label','Add photos');a.onclick=()=>$('#file').click();s.append(a);
   }
@@ -735,6 +787,7 @@ function refresh(){
   const a=angleOf(cur.quad);set('#ang',a.toFixed(1));set('#angn',a.toFixed(1));$('#ango').textContent=a.toFixed(1)+'°';
   set('#cang',a.toFixed(1));set('#cangn',a.toFixed(1));$('#cango').textContent=a.toFixed(1)+'°';
   if(!$('#export').hidden)outSize();
+  refreshThumbs();
   draw();
 }
 
@@ -1116,7 +1169,7 @@ function pointerEnd(e){
   if(d.type==='pinch'){if(!pointers.size)drag=null;return}
   drag=null;
   if(!cur)return;
-  if(d.type==='brush'){cur.cut.strokes.push(d.stroke);cur.hull=null;R.invalidate();commit();strip();syncCutUI();refresh()}
+  if(d.type==='brush'){cur.cut.strokes.push(d.stroke);cur.hull=null;cur.mini=null;R.invalidate();commit();strip();syncCutUI();refresh()}
   else if(d.quad){if(JSON.stringify(d.quad)!==JSON.stringify(cur.quad)){commit();fitView()}refresh()}
   else{if(crop&&(crop.w<2||crop.h<2))startCrop();draw()}
 }
