@@ -96,7 +96,7 @@ hr{border:0;border-top:1px solid var(--line);width:100%;margin:2px 0}
 #drop{position:fixed;inset:0;z-index:30;background:color-mix(in srgb,var(--accent) 92%,transparent);color:var(--accent-ink);
   display:grid;place-items:center;pointer-events:none;text-align:center;padding:24px}
 #drop div{border:3px dashed currentColor;border-radius:18px;padding:40px 56px;font:800 30px/1.2 var(--display)}
-#export{position:fixed;z-index:20;top:calc(54px + env(safe-area-inset-top));right:12px;width:min(300px,calc(100% - 24px));max-height:calc(100% - 66px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;box-shadow:0 12px 40px #0005}
+#export{position:fixed;z-index:20;top:calc(54px + env(safe-area-inset-top));right:12px;width:min(300px,calc(100% - 24px));max-height:calc(100% - 84px - max(10px,2vh) - env(safe-area-inset-top) - env(safe-area-inset-bottom));overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;box-shadow:0 12px 40px #0005}
 #toast{position:fixed;z-index:40;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom));background:var(--ink);color:var(--panel);padding:10px 16px;border-radius:9px;width:max-content;max-width:calc(100% - 32px)}
 #busy{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:var(--ink);color:var(--panel);padding:6px 14px;border-radius:20px;z-index:5;white-space:nowrap}
 @media (max-width:820px){
@@ -123,7 +123,13 @@ hr{border:0;border-top:1px solid var(--line);width:100%;margin:2px 0}
 @media (max-width:760px) and (pointer:coarse), (pointer:coarse) and (max-height:700px){
   label.sl input{pointer-events:none}
 }
-aside{padding-right:30px}
+aside{padding-right:calc(max(10px,2vw) + 22px)}
+#viewRow{display:flex;align-items:center;justify-content:center;gap:12px}
+#viewRow .turn{width:44px;height:44px;padding:0;font-size:24px;line-height:1;flex:none}
+#pgText{text-align:center;font-variant-numeric:tabular-nums}
+#multiOpts{gap:6px}
+#multiOpts label{flex-wrap:nowrap}
+#multiOpts input{flex:1;width:100%}
 #printArea{display:none}
 #cutcolor{width:56px;height:34px;padding:2px;background:var(--panel);border:1px solid var(--line);border-radius:7px;cursor:pointer}
 #sheetView{width:150px;height:auto;align-self:center;background:#fff;border:1px solid var(--line);flex:none}
@@ -273,12 +279,24 @@ aside{padding-right:30px}
   <div class="row fill" role="group" aria-label="Export as"><button data-ex="image" aria-pressed="true">Image</button><button data-ex="one" aria-pressed="false">Single PDF</button><button data-ex="sheet" aria-pressed="false">PDF sheet</button></div>
   <div id="sheetOpts" class="pane" hidden>
     <div class="row" style="flex-wrap:nowrap"><span id="sheetWLabel">Copy width</span> <input id="sheetW" type="number" min="0.25" step="any" inputmode="decimal" aria-labelledby="sheetWLabel" style="width:84px"><select id="sheetUnit" aria-label="Unit"><option value="in">in</option><option value="cm">cm</option></select></div>
+    <button id="multiBtn" type="button" aria-pressed="false">Multi width</button>
+    <div id="multiOpts" class="pane" hidden>
+      <label class="row">Width 1 <input class="multiW" type="number" min="0.25" step="any" inputmode="decimal" autocomplete="off"></label>
+      <label class="row">Width 2 <input class="multiW" type="number" min="0.25" step="any" inputmode="decimal" autocomplete="off"></label>
+      <label class="row">Width 3 <input class="multiW" type="number" min="0.25" step="any" inputmode="decimal" autocomplete="off"></label>
+      <label class="row">Width 4 <input class="multiW" type="number" min="0.25" step="any" inputmode="decimal" autocomplete="off"></label>
+    </div>
     <div id="padOpts" class="size" hidden>
       <label>Around each copy (% of page)<input id="eachPad" type="number" min="0" max="50" step="0.5" inputmode="decimal" value="1" autocomplete="off"></label>
       <label>Page margin (in)<input id="pageMargin" type="number" min="0" max="3" step="0.05" inputmode="decimal" value="0.2" autocomplete="off"></label>
     </div>
     <p id="sheetInfo" aria-live="polite"></p>
-    <canvas id="sheetView" width="255" height="330" aria-label="Sheet layout preview"></canvas>
+    <div id="viewRow">
+      <button id="pgPrev" class="turn" type="button" aria-label="Previous page" hidden>‹</button>
+      <canvas id="sheetView" width="255" height="330" aria-label="Sheet layout preview"></canvas>
+      <button id="pgNext" class="turn" type="button" aria-label="Next page" hidden>›</button>
+    </div>
+    <p id="pgText" aria-live="polite" hidden></p>
     <p id="sheetNote"></p>
   </div>
   <div id="imageOpts" class="pane">
@@ -639,7 +657,7 @@ async function duplicate(d){
     /* hand brushing paints straight onto proc, so the copy needs its own; src is never painted on */
     let proc=d.proc;
     if(proc!==d.src){proc=canvas(d.proc.width,d.proc.height);ctx2d(proc).drawImage(d.proc,0,0)}
-    const copy={...d,id:nextId++,name,proc,quad:copyQ(d.quad),cut:cloneCut(d.cut),hist:d.hist.slice(),hull:null,mini:null,look:null,
+    const copy={...d,id:nextId++,name,proc,quad:copyQ(d.quad),cut:cloneCut(d.cut),hist:d.hist.slice(),hull:null,mini:null,look:null,multiW:d.multiW&&d.multiW.slice(),
       offset:d.offset&&{...d.offset},printSize:d.printSize&&{...d.printSize}};
     docs.splice(docs.indexOf(d)+1,0,copy);select(copy);
     toast('Duplicated. You are now editing the copy.');
@@ -1257,9 +1275,9 @@ function placeOne(w,h){
   const fw=turned?h:w,fh=turned?w:h;
   return[{x:(SHEET.w-fw)/2,y:(SHEET.h-fh)/2,w:fw,h:fh,turned}];
 }
-function sheetPlan(){
+function sheetPlan(typed=+$('#sheetW').value){
   readPadding();
-  const unit=$('#sheetUnit').value,typed=+$('#sheetW').value,one=exportMode==='one';
+  const unit=$('#sheetUnit').value,one=exportMode==='one';
   if(!(typed>0))return{error:one?'Enter how wide it should be.':'Enter how wide each copy should be.'};
   const item=itemBounds(),w=unit==='cm'?typed/2.54:typed,h=w*item.h/item.w;
   if(w<.25-1e-9||h<.25-1e-9)return{error:'That is too small. Each side needs to be at least 0.25 in (0.64 cm).'};
@@ -1275,8 +1293,22 @@ function sheetPlan(){
   const size=`${n(w)} × ${n(h)} ${unit}`;
   return{w,h,places,label:one?`One copy, ${size}`:`${places.length} ${places.length===1?'copy':'copies'}, each ${size}`};
 }
+/* Multi width: up to four widths, one page each, smallest first */
+let multiOn=false,sheetPage=0;
+const isMulti=()=>multiOn&&exportMode==='sheet';
+function multiEntries(){
+  return $$('.multiW').map((e,field)=>({field,text:e.value})).filter(e=>e.text!=='')
+    .map(e=>({field:e.field,typed:+e.text})).sort((a,b)=>a.typed-b.typed||a.field-b.field);
+}
+function sheetPages(){
+  if(!isMulti()){const typed=+$('#sheetW').value;return[{...sheetPlan(typed),typed}]}
+  const list=multiEntries();
+  if(!list.length){readPadding();return[{error:'Enter at least one width.'}]}
+  return list.map(e=>({...sheetPlan(e.typed),typed:e.typed}));
+}
 /* each photo keeps its own copy width; a matching inch or cm size from Stretch fills it in */
 function syncSheetFields(){
+  $$('.multiW').forEach((e,i)=>{if(document.activeElement!==e)e.value=cur.multiW?.[i]??''});
   const box=$('#sheetW');if(document.activeElement===box)return;
   let value=cur.sheetW,unit=cur.sheetUnit;
   if(value===undefined){
@@ -1287,21 +1319,49 @@ function syncSheetFields(){
 }
 function sheetPreview(){
   syncSheetFields();
-  const plan=sheetPlan(),v=$('#sheetView'),x=v.getContext('2d'),k=v.width/SHEET.w;
-  $('#sheetInfo').textContent=plan.error||plan.label;
+  const pages=sheetPages(),many=isMulti();
+  sheetPage=Math.max(0,Math.min(pages.length-1,sheetPage));
+  const plan=pages[sheetPage],bad=pages.find(p=>p.error),v=$('#sheetView'),x=v.getContext('2d'),k=v.width/SHEET.w;
+  const named=p=>p.typed===undefined?p.error:`${p.typed} ${$('#sheetUnit').value}: ${p.error}`;
+  $('#sheetInfo').textContent=!many?plan.error||plan.label:plan.error?named(plan):plan.label+(bad?`. Fix this to save. ${named(bad)}`:'');
   x.clearRect(0,0,v.width,v.height);x.setLineDash([4,4]);x.strokeStyle='#999';
   x.strokeRect(SHEET.margin*k,SHEET.margin*k,v.width-2*SHEET.margin*k,v.height-2*SHEET.margin*k);x.setLineDash([]);
   x.fillStyle='#c4005f';
   x.strokeStyle='#fff';x.lineWidth=1.5;
   for(const i of plan.places||[]){x.fillRect(i.x*k,i.y*k,i.w*k,i.h*k);x.strokeRect(i.x*k,i.y*k,i.w*k,i.h*k)}
-  $('#save').disabled=!!plan.error;
+  $('#pgPrev').hidden=$('#pgNext').hidden=$('#pgText').hidden=!many;
+  $('#pgPrev').disabled=sheetPage===0;$('#pgNext').disabled=sheetPage===pages.length-1;
+  $('#pgText').textContent=`Page ${sheetPage+1} of ${pages.length}`;
+  $('#save').disabled=!!bad;
 }
+$('#pgPrev').onclick=()=>{sheetPage--;if(cur)sheetPreview()};
+$('#pgNext').onclick=()=>{sheetPage++;if(cur)sheetPreview()};
+/* show or hide the controls that belong to one width or to several */
+function syncMulti(){
+  const many=isMulti(),one=exportMode==='one';
+  $('#multiBtn').hidden=exportMode!=='sheet';
+  $('#multiBtn').setAttribute('aria-pressed',multiOn);
+  $('#multiOpts').hidden=!many;$('#sheetW').hidden=many;
+  $('#sheetWLabel').textContent=many?'Unit':one?'Width':'Copy width';
+  $('#sheetNote').textContent=one?'Saves one copy, centred on a US Letter page. The height follows the shape. Print at 100% (“Actual size”).':many?'One US Letter page for each width, smallest first.':'Fill a US Letter Page';
+}
+$('#multiBtn').onclick=()=>{
+  multiOn=!multiOn;sheetPage=0;
+  /* start from the width already typed */
+  if(multiOn&&cur&&$('#sheetW').value!==''&&!cur.multiW?.some(v=>v!==''))cur.multiW=[$('#sheetW').value,'','',''];
+  syncMulti();if(cur)sheetPreview();
+};
+$$('.multiW').forEach((e,i)=>e.addEventListener('input',()=>{
+  if(!cur)return;cur.multiW=$$('.multiW').map(f=>f.value);
+  /* turn to the page for the width being typed */
+  const at=multiEntries().findIndex(m=>m.field===i);if(at>=0)sheetPage=at;
+  sheetPreview();
+}));
 function setExportMode(mode){
   exportMode=mode;const pdf=mode!=='image',one=mode==='one';
   $$('[data-ex]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.ex===mode));
   $('#sheetOpts').hidden=!pdf;$('#padOpts').hidden=mode!=='sheet';$('#imageOpts').hidden=pdf;
-  $('#sheetWLabel').textContent=one?'Width':'Copy width';
-  $('#sheetNote').textContent=one?'Saves one copy, centred on a US Letter page. The height follows the shape. Print at 100% (“Actual size”).':'Fill a US Letter Page';
+  sheetPage=0;syncMulti();
   $('#save').textContent=pdf?'Save PDF':'Save image';$('#save').disabled=false;outSize();
 }
 $$('[data-ex]').forEach(x=>x.onclick=()=>setExportMode(x.dataset.ex));
@@ -1312,34 +1372,34 @@ for(const id of ['#eachPad','#pageMargin']){
 }
 for(const id of ['#sheetW','#sheetUnit'])$(id).addEventListener('input',()=>{if(!cur)return;cur.sheetW=$('#sheetW').value;cur.sheetUnit=$('#sheetUnit').value;sheetPreview()});
 
-/* a one-page PDF: the picture is stored once and placed once per copy */
-function makePdf(data,pxW,pxH,places,filter){
+/* a PDF with one page per entry: each page stores its picture once and places it once per copy */
+function makePdf(pages){
   const enc=new TextEncoder(),parts=[],offsets=[];let size=0;
   const put=d=>{const b=typeof d==='string'?enc.encode(d):d;parts.push(b);size+=b.length};
   const obj=(id,dict,stream)=>{offsets[id]=size;put(`${id} 0 obj\n${dict}\n`);if(stream){put('stream\n');put(stream);put('\nendstream\n')}put('endobj\n')};
   const f=v=>+v.toFixed(3),PW=SHEET.w*72,PH=SHEET.h*72;
-  const draw=places.map(i=>{const x=i.x*72,y=PH-(i.y+i.h)*72,w=i.w*72,h=i.h*72;
-    return i.turned?`q 0 ${f(h)} ${f(-w)} 0 ${f(x+w)} ${f(y)} cm /Im0 Do Q`:`q ${f(w)} 0 0 ${f(h)} ${f(x)} ${f(y)} cm /Im0 Do Q`}).join('\n');
   put('%PDF-1.4\n');
   obj(1,'<< /Type /Catalog /Pages 2 0 R /ViewerPreferences << /PrintScaling /None >> >>');
-  obj(2,'<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
-  obj(3,`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PW} ${PH}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>`);
-  obj(4,`<< /Type /XObject /Subtype /Image /Width ${pxW} /Height ${pxH} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /${filter} /Length ${data.length} >>`,data);
-  obj(5,`<< /Length ${enc.encode(draw).length} >>`,enc.encode(draw));
-  const xref=size;
-  put(`xref\n0 6\n0000000000 65535 f \n${[1,2,3,4,5].map(i=>String(offsets[i]).padStart(10,'0')+' 00000 n \n').join('')}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`);
+  obj(2,`<< /Type /Pages /Kids [${pages.map((_,n)=>`${3+n*3} 0 R`).join(' ')}] /Count ${pages.length} >>`);
+  pages.forEach(({data,pxW,pxH,places,filter},n)=>{
+    const page=3+n*3,image=page+1,content=page+2;
+    const draw=enc.encode(places.map(i=>{const x=i.x*72,y=PH-(i.y+i.h)*72,w=i.w*72,h=i.h*72;
+      return i.turned?`q 0 ${f(h)} ${f(-w)} 0 ${f(x+w)} ${f(y)} cm /Im0 Do Q`:`q ${f(w)} 0 0 ${f(h)} ${f(x)} ${f(y)} cm /Im0 Do Q`}).join('\n'));
+    obj(page,`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PW} ${PH}] /Resources << /XObject << /Im0 ${image} 0 R >> >> /Contents ${content} 0 R >>`);
+    obj(image,`<< /Type /XObject /Subtype /Image /Width ${pxW} /Height ${pxH} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /${filter} /Length ${data.length} >>`,data);
+    obj(content,`<< /Length ${draw.length} >>`,draw);
+  });
+  const xref=size,count=3+pages.length*3;
+  put(`xref\n0 ${count}\n0000000000 65535 f \n${offsets.slice(1).map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')}trailer\n<< /Size ${count} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`);
   return new Blob(parts,{type:'application/pdf'});
 }
-async function buildSheet(){
-  await cutQueue;
-  const plan=sheetPlan();if(plan.error)throw new Error(plan.error);
-  /* a sheet's file name starts with the copy width as typed, e.g. "2.5 inch " */
-  const prefix=exportMode==='sheet'?`${+(+$('#sheetW').value).toFixed(3)} ${$('#sheetUnit').value==='cm'?'cm':'inch'} `:'';
-  const b=bounds(cur.quad),item=itemBounds();
+/* the picture for one page, sized for the width it prints at */
+async function sheetImage(d,plan,border){
+  const b=bounds(d.quad),item=itemBounds(d);
   /* 300 dots per inch is enough for the photo. A cutting border needs 400 to stay fine,
      so original pixels are only enlarged in that case. */
-  const border=$('#cutline').checked,wanted=Math.max(plan.w,plan.h)*(border?400:300)/Math.max(item.w,item.h),scale=border?wanted:Math.min(1,wanted);
-  const c=trimmed(renderRegion(cur,b.x,b.y,b.w,b.h,scale));
+  const wanted=Math.max(plan.w,plan.h)*(border?400:300)/Math.max(item.w,item.h),scale=border?wanted:Math.min(1,wanted);
+  const c=trimmed(renderRegion(d,b.x,b.y,b.w,b.h,scale));
   if(border)addCutLine(c,c.width/plan.w,.005,.0075); /* about 0.13 mm wide, 0.19 mm in */
   const flat=canvas(c.width,c.height),x=ctx2d(flat);x.fillStyle='#fff';x.fillRect(0,0,flat.width,flat.height);x.drawImage(c,0,0);
   /* JPEG smears colour into a hairline and tints the gray, so a bordered page is stored losslessly */
@@ -1353,8 +1413,19 @@ async function buildSheet(){
     if(!jpg)throw new Error('The browser could not encode this image.');
     data=await jpg.arrayBuffer();filter='DCTDecode';
   }
-  const blob=makePdf(new Uint8Array(data),flat.width,flat.height,plan.places,filter);
-  return{blob,filename:`${prefix}${fileStem()}-${exportMode==='one'?'single':'letter-sheet'}.pdf`,summary:plan.label};
+  return{data:new Uint8Array(data),pxW:flat.width,pxH:flat.height,places:plan.places,filter};
+}
+async function buildSheet(){
+  await cutQueue;
+  /* read every choice now, so nothing changes between pages */
+  const d=cur,mode=exportMode,unit=$('#sheetUnit').value,border=$('#cutline').checked,stem=fileStem(),plans=sheetPages();
+  const bad=plans.find(p=>p.error);if(bad)throw new Error(bad.error);
+  const pages=[];
+  for(const plan of plans)pages.push(await sheetImage(d,plan,border));
+  /* a sheet's file name starts with the width or widths as typed, e.g. "2 inch " or "2-3-4 inch " */
+  const prefix=mode==='sheet'?`${plans.map(p=>+p.typed.toFixed(3)).join('-')} ${unit==='cm'?'cm':'inch'} `:'';
+  return{blob:makePdf(pages),filename:`${prefix}${stem}-${mode==='one'?'single':'letter-sheet'}.pdf`,
+    summary:plans.length>1?`${plans.length} pages`:plans[0].label};
 }
 
 $('#exportBtn').onclick=()=>{$('#export').hidden=!$('#export').hidden;outSize()};
@@ -1541,7 +1612,7 @@ if(!R)toast('This browser has no WebGL2, which the editor needs.',10000);
 window.app={openFiles,buildExport,buildSheet,get doc(){return cur}};
 </script>
 <div id="pageinfo" tabindex="0" role="button" aria-label="About this page"
-     data-updated="2026-12-08T06:03:14Z" data-chat="Photo Squeeze sheet export">
+     data-updated="2026-12-08T06:19:24Z" data-chat="Photo Squeeze sheet export">
   <span class="pi-i" aria-hidden="true">i</span>
   <div class="pi-tip" role="tooltip">
     <div>Last updated: <b class="pi-u"></b></div>
@@ -1549,7 +1620,7 @@ window.app={openFiles,buildExport,buildSheet,get doc(){return cur}};
   </div>
 </div>
 <style>
-#pageinfo{position:fixed;right:calc(6px + env(safe-area-inset-right));bottom:calc(6px + env(safe-area-inset-bottom));width:18px;height:18px;border-radius:50%;
+#pageinfo{position:fixed;right:calc(max(10px,2%) + env(safe-area-inset-right));bottom:calc(max(10px,2%) + env(safe-area-inset-bottom));width:18px;height:18px;border-radius:50%;
   background:rgba(0,0,0,.4);color:#fff;font:italic 700 12px/18px Georgia,serif;text-align:center;
   opacity:.4;z-index:2147483000;cursor:default;user-select:none;outline:none;transition:opacity .15s}
 #pageinfo:hover,#pageinfo:focus,#pageinfo.open{opacity:.9}
