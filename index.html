@@ -113,6 +113,17 @@ hr{border:0;border-top:1px solid var(--line);width:100%;margin:2px 0}
   .thumb canvas{max-height:34px}
   #hint{display:none}
 }
+/* small devices: sliders stay on the left so a thumb can scroll down the right side */
+.slide{display:block;min-width:0;grid-column:1/-1}
+@media (max-width:760px), (pointer:coarse) and (max-height:700px){
+  label.sl{grid-template-columns:58% minmax(0,1fr);column-gap:12px;align-items:center}
+  label.sl .slide{grid-column:1;grid-row:1/span 2;touch-action:pan-y;padding:8px 0}
+  label.sl output{grid-column:2}
+}
+@media (max-width:760px) and (pointer:coarse), (pointer:coarse) and (max-height:700px){
+  label.sl input{pointer-events:none}
+}
+aside{padding-right:30px}
 #printArea{display:none}
 #cutcolor{width:56px;height:34px;padding:2px;background:var(--panel);border:1px solid var(--line);border-radius:7px;cursor:pointer}
 #sheetView{width:150px;height:auto;align-self:center;background:#fff;border:1px solid var(--line);flex:none}
@@ -263,8 +274,8 @@ hr{border:0;border-top:1px solid var(--line);width:100%;margin:2px 0}
   <div id="sheetOpts" class="pane" hidden>
     <div class="row" style="flex-wrap:nowrap"><span id="sheetWLabel">Copy width</span> <input id="sheetW" type="number" min="0.25" step="any" inputmode="decimal" aria-labelledby="sheetWLabel" style="width:84px"><select id="sheetUnit" aria-label="Unit"><option value="in">in</option><option value="cm">cm</option></select></div>
     <div id="padOpts" class="size" hidden>
-      <label>Around each copy (%)<input id="eachPad" type="number" min="0" max="50" step="0.5" inputmode="decimal" value="8.5" autocomplete="off"></label>
-      <label>Page margin (in)<input id="pageMargin" type="number" min="0" max="3" step="0.05" inputmode="decimal" value="0.3" autocomplete="off"></label>
+      <label>Around each copy (% of page)<input id="eachPad" type="number" min="0" max="50" step="0.5" inputmode="decimal" value="1" autocomplete="off"></label>
+      <label>Page margin (in)<input id="pageMargin" type="number" min="0" max="3" step="0.05" inputmode="decimal" value="0.2" autocomplete="off"></label>
     </div>
     <p id="sheetInfo" aria-live="polite"></p>
     <canvas id="sheetView" width="255" height="330" aria-label="Sheet layout preview"></canvas>
@@ -855,7 +866,7 @@ $('#ang').addEventListener('input',e=>{if(!cur)return;const b=base();setQuad(rot
 $('#ang').addEventListener('change',endSession);
 $('#angn').addEventListener('change',e=>{if(!cur||e.target.value==='')return;e.target.blur();apply(rotateQuad(cur.quad,e.target.value-angleOf(cur.quad)))});
 $$('[data-nudge]').forEach(el=>{
-  const out=el.parentElement.querySelector('output'),k=el.dataset.nudge,unit=k[0]==='k'?'°':'';
+  const out=el.closest('label').querySelector('output'),k=el.dataset.nudge,unit=k[0]==='k'?'°':'';
   el.addEventListener('input',()=>{if(!cur)return;const b=base(),v=+el.value;
     setQuad(k==='kx'?skewed(b,v,0):k==='ky'?skewed(b,0,v):k==='pv'?tilted(b,v,0):tilted(b,0,v));out.textContent=v+unit;refresh()});
   el.addEventListener('change',()=>{endSession();el.value=0;out.textContent='0'+unit});
@@ -1014,7 +1025,7 @@ function changeCut(fn){
 function syncCutUI(){
   const c=cur&&cur.cut;
   if(c)for(const k of ['tol','shrink','feather','holes','shadows']){const e=$('#'+k);if(e.type==='checkbox')e.checked=c[k];else e.value=c[k]}
-  for(const id of ['tol','shrink','feather','brush']){const e=$('#'+id);e.parentElement.querySelector('output').textContent=e.value+(id==='tol'?'':' px')}
+  for(const id of ['tol','shrink','feather','brush']){const e=$('#'+id);e.closest('label').querySelector('output').textContent=e.value+(id==='tol'?'':' px')}
   $('#bgLabel').textContent=c&&c.color?`Background color: rgb ${c.color.join(', ')}`:'Background color: detected from the edges';
   $('#cutOff').disabled=!c;
   $$('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===cutMode));
@@ -1022,7 +1033,7 @@ function syncCutUI(){
 $('#cutGo').onclick=()=>changeCut(c=>c.auto=true);
 $('#cutOff').onclick=()=>{if(!cur||!cur.cut)return;cur.cut=null;rebuild();commit();strip();syncCutUI();refresh()};
 $$('[data-cut]').forEach(e=>{
-  e.addEventListener('input',()=>{if(e.type==='range')e.parentElement.querySelector('output').textContent=e.value+(e.id==='tol'?'':' px')});
+  e.addEventListener('input',()=>{if(e.type==='range')e.closest('label').querySelector('output').textContent=e.value+(e.id==='tol'?'':' px')});
   e.addEventListener('change',()=>{const v=e.type==='checkbox'?e.checked:+e.value;changeCut(c=>{c[e.dataset.cut]=v;c.auto=true})});
 });
 $('#brush').addEventListener('input',()=>{syncCutUI();hover={x:stage.clientWidth/2,y:stage.clientHeight/2};draw()});
@@ -1211,31 +1222,33 @@ $('#pad').onchange=()=>{const on=$('#pad').checked,t=$('#trim');
 $('#trim').onchange=outSize;
 $('#cutline').onchange=()=>$('#cutcolorRow').hidden=!$('#cutline').checked;
 /* ---------- US Letter sheet of copies ---------- */
-const SHEET={w:8.5,h:11,margin:.3,pad:.085};
+const SHEET={w:8.5,h:11,margin:.2,pad:.01}; /* pad is a share of the paper, not of the picture */
 /* The sheet uses the two padding boxes. A single copy keeps a half-inch margin and no padding. */
 function readPadding(){
   const read=(id,fallback,max)=>{const t=$(id).value,v=+t;return t===''||!(v>=0)?fallback:Math.min(max,v)};
   const one=exportMode==='one';
-  SHEET.margin=one?.5:read('#pageMargin',.3,3);
-  SHEET.pad=one?0:read('#eachPad',8.5,50)/100;
+  SHEET.margin=one?.5:read('#pageMargin',.2,3);
+  SHEET.pad=one?0:read('#eachPad',1,50)/100;
 }
 let exportMode='image';
-/* Most copies of a w × h inch item, each with its padding. Tries both orientations,
+/* Most copies of a w × h inch item, each with its padding. The padding is a share of the paper:
+   left and right of the page width, top and bottom of the page height. Tries both orientations,
    including a block one way with the leftover strip filled the other way. */
 function packSheet(w,h){
-  const W=SHEET.w-2*SHEET.margin,H=SHEET.h-2*SHEET.margin,grow=1+2*SHEET.pad,a=w*grow,b=h*grow;
+  const W=SHEET.w-2*SHEET.margin,H=SHEET.h-2*SHEET.margin,px=SHEET.pad*SHEET.w,py=SHEET.pad*SHEET.h;
   const fits=(space,size)=>Math.max(0,Math.floor(space/size+1e-9));
-  const grid=(list,x,y,cols,rows,cw,ch,turned)=>{for(let r=0;r<rows;r++)for(let c=0;c<cols;c++)list.push({x:x+c*cw,y:y+r*ch,w:cw,h:ch,turned})};
+  const grid=(list,x,y,cols,rows,c)=>{for(let r=0;r<rows;r++)for(let i=0;i<cols;i++)list.push({x:x+i*c.w,y:y+r*c.h,w:c.w,h:c.h,turned:c.turned})};
+  const upright={w:w+2*px,h:h+2*py,turned:false},sideways={w:h+2*px,h:w+2*py,turned:true};
   let best=[],bestTurned=0;
   const consider=list=>{const t=list.filter(i=>i.turned).length;if(list.length>best.length||(list.length===best.length&&t<bestTurned)){best=list;bestTurned=t}};
-  for(const[cw,ch,turned]of[[a,b,false],[b,a,true]]){
-    for(let n=0;n<=fits(W,cw);n++){const l=[];grid(l,0,0,n,fits(H,ch),cw,ch,turned);grid(l,n*cw,0,fits(W-n*cw,ch),fits(H,cw),ch,cw,!turned);consider(l)}
-    for(let n=0;n<=fits(H,ch);n++){const l=[];grid(l,0,0,fits(W,cw),n,cw,ch,turned);grid(l,0,n*ch,fits(W,ch),fits(H-n*ch,cw),ch,cw,!turned);consider(l)}
+  for(const[a,b]of[[upright,sideways],[sideways,upright]]){
+    for(let n=0;n<=fits(W,a.w);n++){const l=[];grid(l,0,0,n,fits(H,a.h),a);grid(l,n*a.w,0,fits(W-n*a.w,b.w),fits(H,b.h),b);consider(l)}
+    for(let n=0;n<=fits(H,a.h);n++){const l=[];grid(l,0,0,fits(W,a.w),n,a);grid(l,0,n*a.h,fits(W,b.w),fits(H-n*a.h,b.h),b);consider(l)}
   }
   if(!best.length)return[];
   const dx=SHEET.margin+(W-Math.max(...best.map(i=>i.x+i.w)))/2,dy=SHEET.margin+(H-Math.max(...best.map(i=>i.y+i.h)))/2;
   /* return where the picture itself goes, inside its padding */
-  return best.map(i=>({x:dx+i.x+i.w*SHEET.pad/grow,y:dy+i.y+i.h*SHEET.pad/grow,w:i.w/grow,h:i.h/grow,turned:i.turned}));
+  return best.map(i=>({x:dx+i.x+px,y:dy+i.y+py,w:i.w-2*px,h:i.h-2*py,turned:i.turned}));
 }
 /* one copy in the middle of the page, turned only if it does not fit upright */
 function placeOne(w,h){
@@ -1252,8 +1265,10 @@ function sheetPlan(){
   if(w<.25-1e-9||h<.25-1e-9)return{error:'That is too small. Each side needs to be at least 0.25 in (0.64 cm).'};
   const places=one?placeOne(w,h):packSheet(w,h);
   if(!places.length){
-    const W=SHEET.w-2*SHEET.margin,H=SHEET.h-2*SHEET.margin,k=item.h/item.w,grow=1+2*SHEET.pad;
-    const max=Math.max(Math.min(W,H/k),Math.min(H,W/k))/grow*(unit==='cm'?2.54:1);
+    const W=SHEET.w-2*SHEET.margin-2*SHEET.pad*SHEET.w,H=SHEET.h-2*SHEET.margin-2*SHEET.pad*SHEET.h,k=item.h/item.w;
+    const widest=Math.max(Math.min(W,H/k),Math.min(H,W/k));
+    if(!(widest*Math.min(1,k)>=.25))return{error:'The padding and margin leave no room on the page. Lower them.'};
+    const max=widest*(unit==='cm'?2.54:1);
     return{error:`Too big for a Letter page. The widest that fits is ${Math.floor(max*100)/100} ${unit}.`};
   }
   const n=v=>+(unit==='cm'?v*2.54:v).toFixed(2);
@@ -1293,7 +1308,7 @@ $$('[data-ex]').forEach(x=>x.onclick=()=>setExportMode(x.dataset.ex));
 for(const id of ['#eachPad','#pageMargin']){
   $(id).addEventListener('input',()=>{if(cur)sheetPreview()});
   /* show the value actually used once the box is left */
-  $(id).addEventListener('change',()=>{const each=id==='#eachPad',t=$(id).value,v=+t;$(id).value=t===''||!(v>=0)?(each?8.5:.3):Math.min(each?50:3,v);if(cur)sheetPreview()});
+  $(id).addEventListener('change',()=>{const each=id==='#eachPad',t=$(id).value,v=+t;$(id).value=t===''||!(v>=0)?(each?1:.2):Math.min(each?50:3,v);if(cur)sheetPreview()});
 }
 for(const id of ['#sheetW','#sheetUnit'])$(id).addEventListener('input',()=>{if(!cur)return;cur.sheetW=$('#sheetW').value;cur.sheetUnit=$('#sheetUnit').value;sheetPreview()});
 
@@ -1318,6 +1333,8 @@ function makePdf(data,pxW,pxH,places,filter){
 async function buildSheet(){
   await cutQueue;
   const plan=sheetPlan();if(plan.error)throw new Error(plan.error);
+  /* a sheet's file name starts with the copy width as typed, e.g. "2.5 inch " */
+  const prefix=exportMode==='sheet'?`${+(+$('#sheetW').value).toFixed(3)} ${$('#sheetUnit').value==='cm'?'cm':'inch'} `:'';
   const b=bounds(cur.quad),item=itemBounds();
   /* 300 dots per inch is enough for the photo. A cutting border needs 400 to stay fine,
      so original pixels are only enlarged in that case. */
@@ -1337,7 +1354,7 @@ async function buildSheet(){
     data=await jpg.arrayBuffer();filter='DCTDecode';
   }
   const blob=makePdf(new Uint8Array(data),flat.width,flat.height,plan.places,filter);
-  return{blob,filename:`${fileStem()}-${exportMode==='one'?'single':'letter-sheet'}.pdf`,summary:plan.label};
+  return{blob,filename:`${prefix}${fileStem()}-${exportMode==='one'?'single':'letter-sheet'}.pdf`,summary:plan.label};
 }
 
 $('#exportBtn').onclick=()=>{$('#export').hidden=!$('#export').hidden;outSize()};
@@ -1490,10 +1507,67 @@ new ResizeObserver(()=>{if(!drag)fitView()}).observe(stage);
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change',draw);
 new MutationObserver(draw).observe(document.documentElement,{attributes:true});
 
+/* touch on small screens: an up or down swipe scrolls; only a sideways drag or a tap moves a slider */
+$$('label.sl input[type=range]').forEach(el=>{
+  const box=document.createElement('span');box.className='slide';el.before(box);box.append(el);
+  let start=null,sliding=false;
+  const set=x=>{
+    const r=el.getBoundingClientRect(),t=Math.max(0,Math.min(1,(x-r.left-8)/(r.width-16))),old=el.value;
+    el.value=+el.min+t*(el.max-el.min);
+    if(el.value!==old)el.dispatchEvent(new Event('input',{bubbles:true}));
+  };
+  const done=()=>{if(start&&el.value!==start.value)el.dispatchEvent(new Event('change',{bubbles:true}));start=null;sliding=false};
+  box.addEventListener('pointerdown',e=>{
+    if(el.disabled||!e.isPrimary||getComputedStyle(el).pointerEvents!=='none')return;
+    start={x:e.clientX,y:e.clientY,value:el.value};sliding=false;
+  });
+  box.addEventListener('pointermove',e=>{
+    if(!start)return;
+    const dx=Math.abs(e.clientX-start.x),dy=Math.abs(e.clientY-start.y);
+    if(!sliding){if(dx<6||dx<=dy)return;sliding=true;box.setPointerCapture(e.pointerId)}
+    set(e.clientX);
+  });
+  box.addEventListener('pointerup',e=>{
+    if(!start)return;
+    if(sliding||Math.hypot(e.clientX-start.x,e.clientY-start.y)<8)set(e.clientX);
+    done();
+  });
+  box.addEventListener('pointercancel',done);
+});
+
 setTool('stretch');
 select(null);
 if(!R)toast('This browser has no WebGL2, which the editor needs.',10000);
 window.app={openFiles,buildExport,buildSheet,get doc(){return cur}};
+</script>
+<div id="pageinfo" tabindex="0" role="button" aria-label="About this page"
+     data-updated="2026-12-08T06:03:14Z" data-chat="Photo Squeeze sheet export">
+  <span class="pi-i" aria-hidden="true">i</span>
+  <div class="pi-tip" role="tooltip">
+    <div>Last updated: <b class="pi-u"></b></div>
+    <div>Inexact Chat Title: <b class="pi-n"></b></div>
+  </div>
+</div>
+<style>
+#pageinfo{position:fixed;right:calc(6px + env(safe-area-inset-right));bottom:calc(6px + env(safe-area-inset-bottom));width:18px;height:18px;border-radius:50%;
+  background:rgba(0,0,0,.4);color:#fff;font:italic 700 12px/18px Georgia,serif;text-align:center;
+  opacity:.4;z-index:2147483000;cursor:default;user-select:none;outline:none;transition:opacity .15s}
+#pageinfo:hover,#pageinfo:focus,#pageinfo.open{opacity:.9}
+#pageinfo .pi-tip{display:none;position:absolute;right:0;bottom:calc(100% + 8px);width:max-content;max-width:min(280px,calc(100vw - 20px));
+  background:rgba(20,20,20,.94);color:#fff;font:12px/1.5 system-ui,sans-serif;font-style:normal;text-align:left;
+  padding:8px 10px;border-radius:8px;box-shadow:0 2px 10px rgba(0,0,0,.3)}
+#pageinfo:hover .pi-tip,#pageinfo:focus .pi-tip,#pageinfo.open .pi-tip{display:block}
+@media print{#pageinfo{display:none!important}}
+</style>
+<script>
+(function(){
+  var el=document.getElementById('pageinfo'); if(!el) return;
+  var fmt=function(s){var d=new Date(s);return isNaN(d)?s:d.toLocaleString([], {dateStyle:'medium',timeStyle:'short'});};
+  el.querySelector('.pi-u').textContent=fmt(el.dataset.updated);
+  el.querySelector('.pi-n').textContent=el.dataset.chat;
+  el.addEventListener('click',function(e){e.stopPropagation();el.classList.toggle('open');});
+  document.addEventListener('click',function(){el.classList.remove('open');});
+})();
 </script>
 </body>
 </html>
